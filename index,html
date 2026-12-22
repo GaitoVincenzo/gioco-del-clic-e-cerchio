@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NEON PULSE</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            touch-action: manipulation;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #05050a;
+            color: #ffffff;
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+        .font-display {
+            font-family: 'Orbitron', sans-serif;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 20px rgba(0, 240, 255, 0.5), inset 0 0 10px rgba(0, 240, 255, 0.3); }
+            50% { box-shadow: 0 0 35px rgba(0, 240, 255, 0.85), inset 0 0 20px rgba(0, 240, 255, 0.6); }
+        }
+        .btn-neon {
+            animation: pulseGlow 2s infinite;
+            transition: transform 0.1s ease, background-color 0.2s ease;
+        }
+        .btn-neon:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body class="relative flex flex-col items-center justify-center bg-[#05050a]">
+
+    <!-- Canvas a schermo intero -->
+    <canvas id="gameCanvas" class="absolute inset-0 z-0"></canvas>
+
+    <!-- HUD Superiore -->
+    <div class="absolute top-0 left-0 right-0 z-10 flex items-start justify-between p-4 sm:p-6 pointer-events-none">
+        <!-- Punteggio & Record -->
+        <div class="flex flex-col">
+            <span class="text-xs sm:text-sm font-semibold tracking-widest text-cyan-400 uppercase opacity-80">Punti</span>
+            <span id="scoreDisplay" class="font-display text-3xl sm:text-5xl font-black text-white drop-shadow-[0_0_12px_rgba(255,255,255,0.6)]">0</span>
+            <div class="mt-1 flex items-center gap-2 text-xs sm:text-sm text-gray-400">
+                <span>RECORD:</span>
+                <span id="highScoreDisplay" class="font-display font-bold text-amber-400">0</span>
+            </div>
+        </div>
+
+        <!-- Combo Badge & Audio Toggle -->
+        <div class="flex flex-col items-end gap-3">
+            <button id="soundToggle" class="pointer-events-auto flex items-center gap-2 rounded-full border border-white/20 bg-white/5 px-3 py-1.5 text-xs font-semibold tracking-wider text-white backdrop-blur-md transition hover:bg-white/15 active:scale-95">
+                <svg id="soundIconOn" class="h-4 w-4 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+                </svg>
+                <svg id="soundIconOff" class="hidden h-4 w-4 text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/>
+                </svg>
+                <span id="soundLabel">SUONO: ON</span>
+            </button>
+
+            <div id="comboContainer" class="opacity-0 transition-opacity duration-200 flex flex-col items-end">
+                <span id="multiplierBadge" class="font-display text-2xl sm:text-4xl font-black italic text-cyan-400 drop-shadow-[0_0_15px_rgba(0,240,255,0.8)]">x1</span>
+                <span id="feverLabel" class="hidden text-[10px] sm:text-xs font-black tracking-[0.25em] text-fuchsia-400 animate-pulse">FEVER MODE</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Schermata Iniziale (Overlay) -->
+    <div id="startScreen" class="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#05050a]/70 backdrop-blur-sm transition-opacity duration-300">
+        <h1 class="font-display text-5xl sm:text-7xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-white to-fuchsia-500 drop-shadow-[0_0_30px_rgba(0,240,255,0.5)] text-center px-4">
+            NEON PULSE
+        </h1>
+        <p class="mt-3 text-sm sm:text-base text-gray-300 tracking-wide text-center max-w-xs sm:max-w-md px-4">
+            Tocca o premi <span class="rounded bg-white/10 px-2 py-0.5 font-mono text-cyan-300">SPAZIO</span> quando l'orbita colpisce il bersaglio luminoso.
+        </p>
+        <button id="startBtn" class="btn-neon mt-8 rounded-full border-2 border-cyan-400 bg-cyan-500/20 px-12 py-4 font-display text-xl font-black tracking-widest text-white uppercase cursor-pointer">
+            GIOCA
+        </button>
+        <div class="mt-6 flex items-center gap-4 text-xs text-gray-400 uppercase tracking-widest">
+            <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-white shadow-[0_0_8px_#fff]"></span> Perfetto!</span>
+            <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]"></span> Ottimo!</span>
+        </div>
+    </div>
+
+    <!-- Schermata Game Over (Overlay) -->
+    <div id="gameOverScreen" class="hidden absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#05050a]/80 backdrop-blur-md">
+        <span class="text-sm font-bold tracking-[0.3em] text-rose-500 uppercase">Game Over</span>
+        <div id="finalScore" class="font-display mt-2 text-6xl sm:text-8xl font-black text-white drop-shadow-[0_0_25px_rgba(255,255,255,0.5)]">0</div>
+        
+        <div id="newRecordBadge" class="hidden mt-2 rounded-full bg-amber-500/20 border border-amber-400 px-4 py-1 text-xs font-black tracking-widest text-amber-300 uppercase animate-bounce">
+            NUOVO RECORD!
+        </div>
+
+        <div class="mt-4 flex gap-6 text-center">
+            <div>
+                <div class="text-[11px] uppercase tracking-widest text-gray-400">Record</div>
+                <div id="gameOverHighScore" class="font-display text-xl font-bold text-amber-400">0</div>
+            </div>
+            <div>
+                <div class="text-[11px] uppercase tracking-widest text-gray-400">Max Combo</div>
+                <div id="gameOverMaxCombo" class="font-display text-xl font-bold text-cyan-400">0</div>
+            </div>
+        </div>
+
+        <button id="restartBtn" class="btn-neon mt-8 rounded-full border-2 border-cyan-400 bg-cyan-500/20 px-10 py-3.5 font-display text-lg font-black tracking-widest text-white uppercase cursor-pointer">
+            RIPROVA
+        </button>
+        <p class="mt-4 text-xs text-gray-400 tracking-wider">Tocca o premi <span class="text-white font-semibold">SPAZIO</span> per ricominciare subito</p>
+    </div>
+
+    <!-- Suggerimento inferiore in gioco -->
+    <div id="inGameHint" class="hidden absolute bottom-6 z-10 pointer-events-none text-xs tracking-[0.2em] text-white/40 uppercase">
+        TOCCA / SPAZIO
+    </div>
+
+    <script>
+        /**
+         * MOTORE AUDIO PROCEDURALE (Web Audio API)
+         * Genera effetti sonori sintetici senza file esterni.
+         */
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.enabled = true;
+                // Scala pentatonica maggiore (frequenze in Hz) per combo crescenti
+                this.scale = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25, 783.99, 880.00, 1046.50];
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) {
+                        this.ctx = new AudioCtx();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggle() {
+                this.enabled = !this.enabled;
+                if (this.enabled) {
+                    this.init();
+                    this.playClick();
+                }
+                return this.enabled;
+            }
+
+            playClick() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(600, now);
+                osc.frequency.exponentialRampToValueAtTime(300, now + 0.05);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.05);
+            }
+
+            playHit(combo, isPerfect) {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const noteIndex = Math.min(combo, this.scale.length - 1);
+                const freq = this.scale[noteIndex];
+
+                // Nota synth principale
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = isPerfect ? 'triangle' : 'sine';
+                osc.frequency.setValueAtTime(freq, now);
+                if (isPerfect) {
+                    osc.frequency.exponentialRampToValueAtTime(freq * 1.5, now + 0.12);
+                }
+                gain.gain.setValueAtTime(isPerfect ? 0.25 : 0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.22);
+
+                // Sub-bass boom per colpi Perfetti
+                if (isPerfect) {
+                    const sub = this.ctx.createOscillator();
+                    const subGain = this.ctx.createGain();
+                    sub.type = 'sine';
+                    sub.frequency.setValueAtTime(140, now);
+                    sub.frequency.exponentialRampToValueAtTime(42, now + 0.18);
+                    subGain.gain.setValueAtTime(0.35, now);
+                    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+                    sub.connect(subGain);
+                    subGain.connect(this.ctx.destination);
+                    sub.start(now);
+                    sub.stop(now + 0.2);
+                }
+            }
+
+            playMiss() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(180, now);
+                osc.frequency.exponentialRampToValueAtTime(45, now + 0.45);
+                gain.gain.setValueAtTime(0.25, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(600, now);
+                filter.frequency.exponentialRampToValueAtTime(120, now + 0.45);
+
+                osc.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.45);
+            }
+        }
+
+        /**
+         * CONFIGURAZIONE & STATO DEL GIOCO
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const sound = new SoundEngine();
+
+        // Elementi UI
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const highScoreDisplay = document.getElementById('highScoreDisplay');
+        const comboContainer = document.getElementById('comboContainer');
+        const multiplierBadge = document.getElementById('multiplierBadge');
+        const feverLabel = document.getElementById('feverLabel');
+        const startScreen = document.getElementById('startScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const finalScoreEl = document.getElementById('finalScore');
+        const gameOverHighScoreEl = document.getElementById('gameOverHighScore');
+        const gameOverMaxComboEl = document.getElementById('gameOverMaxCombo');
+        const newRecordBadge = document.getElementById('newRecordBadge');
+        const inGameHint = document.getElementById('inGameHint');
+        const soundToggle = document.getElementById('soundToggle');
+        const soundIconOn = document.getElementById('soundIconOn');
+        const soundIconOff = document.getElementById('soundIconOff');
+        const soundLabel = document.getElementById('soundLabel');
+
+        // Palette dinamiche in base al moltiplicatore
+        const PALETTES = [
+            { primary: '#00f0ff', secondary: '#0088ff', bgPulse: 'rgba(0, 240, 255, 0.08)' }, // x1 Cyan
+            { primary: '#00ff9d', secondary: '#00c853', bgPulse: 'rgba(0, 255, 157, 0.10)' }, // x2 Emerald
+            { primary: '#ffea00', secondary: '#ff9100', bgPulse: 'rgba(255, 234, 0, 0.12)' }, // x3 Amber
+            { primary: '#ff00ea', secondary: '#8e24aa', bgPulse: 'rgba(255, 0, 234, 0.16)' }, // x5 Fever Magenta
+            { primary: '#ff2a5f', secondary: '#ff7b00', bgPulse: 'rgba(255, 42, 95, 0.20)' }   // x10 Hyper Crimson
+        ];
+
+        // Variabili di stato
+        let state = 'MENU'; // MENU, PLAYING, GAMEOVER
+        let width = 0, height = 0, centerX = 0, centerY = 0, ringRadius = 120;
+        let lastTime = 0;
+
+        let score = 0;
+        let highScore = parseInt(localStorage.getItem('neon_pulse_highscore') || '0', 10);
+        let combo = 0;
+        let maxCombo = 0;
+        let multiplier = 1;
+        let isFever = false;
+
+        // Fisica dell'orbita
+        let orbAngle = 0; // Radianti
+        let orbSpeed = 2.4; // Radianti al secondo
+        let orbDirection = 1; // 1 orario, -1 antiorario
+        let trail = [];
+
+        // Zona bersaglio
+        let targetAngle = Math.PI / 2;
+        let targetArcGood = 0.55; // Ampiezza angolare zona "Ottimo!"
+        let targetArcPerfect = 0.20; // Ampiezza angolare zona "Perfetto!"
+
+        // Effetti visivi ("Juice")
+        let shakeMagnitude = 0;
+        let bgPulseAlpha = 0;
+        let ringPulse = 0;
+        let particles = [];
+        let floatingTexts = [];
+        let shockwaves = [];
+
+        highScoreDisplay.textContent = highScore;
+
+        /**
+         * Ridimensionamento responsivo del Canvas
+         */
+        function resize() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            centerX = width / 2;
+            centerY = height / 2;
+            ringRadius = Math.min(width, height) * 0.30;
+            ringRadius = Math.max(95, Math.min(ringRadius, 210));
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        /**
+         * Gestione Palette e Moltiplicatore
+         */
+        function getMultiplier(c) {
+            if (c >= 20) return 10;
+            if (c >= 12) return 5;
+            if (c >= 6) return 3;
+            if (c >= 3) return 2;
+            return 1;
+        }
+
+        function getCurrentPalette() {
+            if (multiplier >= 10) return PALETTES[4];
+            if (multiplier >= 5) return PALETTES[3];
+            if (multiplier >= 3) return PALETTES[2];
+            if (multiplier >= 2) return PALETTES[1];
+            return PALETTES[0];
+        }
+
+        /**
+         * Calcolo della distanza angolare più breve tra due angoli
+         */
+        function angleDiff(a, b) {
+            let diff = (a - b) % (Math.PI * 2);
+            if (diff > Math.PI) diff -= Math.PI * 2;
+            if (diff < -Math.PI) diff += Math.PI * 2;
+            return Math.abs(diff);
+        }
+
+        /**
+         * Genera un nuovo bersaglio garantendo una distanza giocabile
+         */
+        function spawnNextTarget() {
+            const minOffset = Math.PI * 0.55;
+            const maxOffset = Math.PI * 1.45;
+            const offset = minOffset + Math.random() * (maxOffset - minOffset);
+            targetAngle = (orbAngle + orbDirection * offset) % (Math.PI * 2);
+
+            // Riduce leggermente il bersaglio con il crescere della combo (difficoltà progressiva)
+            const shrink = Math.min(combo * 0.008, 0.18);
+            targetArcGood = Math.max(0.36, 0.56 - shrink);
+            targetArcPerfect = Math.max(0.13, 0.21 - shrink * 0.4);
+        }
+
+        /**
+         * Avvia o riavvia istantaneamente la partita
+         */
+        function startGame() {
+            sound.init();
+            sound.playClick();
+
+            state = 'PLAYING';
+            score = 0;
+            combo = 0;
+            maxCombo = 0;
+            multiplier = 1;
+            isFever = false;
+            orbAngle = -Math.PI / 2;
+            orbSpeed = 2.35;
+            orbDirection = 1;
+            trail = [];
+            particles = [];
+            floatingTexts = [];
+            shockwaves = [];
+            shakeMagnitude = 0;
+            bgPulseAlpha = 0;
+            ringPulse = 0;
+
+            spawnNextTarget();
+            updateHUD();
+
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            inGameHint.classList.remove('hidden');
+        }
+
+        /**
+         * Termina la partita e salva il record
+         */
+        function triggerGameOver() {
+            state = 'GAMEOVER';
+            sound.playMiss();
+            shakeMagnitude = 22;
+
+            const isNewRecord = score > highScore;
+            if (isNewRecord) {
+                highScore = score;
+                localStorage.setItem('neon_pulse_highscore', String(highScore));
+                highScoreDisplay.textContent = highScore;
+            }
+
+            finalScoreEl.textContent = score;
+            gameOverHighScoreEl.textContent = highScore;
+            gameOverMaxComboEl.textContent = maxCombo;
+            if (isNewRecord && score > 0) {
+                newRecordBadge.classList.remove('hidden');
+            } else {
+                newRecordBadge.classList.add('hidden');
+            }
+
+            // Esplosione rossa sul cursore
+            const ox = centerX + Math.cos(orbAngle) * ringRadius;
+            const oy = centerY + Math.sin(orbAngle) * ringRadius;
+            spawnParticles(ox, oy, '#ff2a5f', 36, 420);
+            shockwaves.push({ x: ox, y: oy, r: 10, maxR: 130, alpha: 1, color: '#ff2a5f' });
+
+            inGameHint.classList.add('hidden');
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        /**
+         * Gestisce il tap/click/pressione barra spaziatrice
+         */
+        function handleAction() {
+            if (state === 'PLAYING') {
+                const diff = angleDiff(orbAngle, targetAngle);
+                const ox = centerX + Math.cos(orbAngle) * ringRadius;
+                const oy = centerY + Math.sin(orbAngle) * ringRadius;
+                const pal = getCurrentPalette();
+
+                if (diff <= targetArcPerfect / 2) {
+                    // COLPO PERFETTO!
+                    combo++;
+                    if (combo > maxCombo) maxCombo = combo;
+                    multiplier = getMultiplier(combo);
+                    isFever = multiplier >= 5;
+
+                    const basePts = 100 * multiplier * (isFever ? 2 : 1);
+                    score += basePts;
+
+                    sound.playHit(combo, true);
+                    shakeMagnitude = isFever ? 14 : 9;
+                    bgPulseAlpha = isFever ? 0.45 : 0.25;
+                    ringPulse = 18;
+
+                    spawnParticles(ox, oy, '#ffffff', 28, 360);
+                    spawnParticles(ox, oy, pal.primary, 18, 280);
+                    shockwaves.push({ x: ox, y: oy, r: 10, maxR: 140, alpha: 1, color: '#ffffff' });
+                    floatingTexts.push({
+                        x: centerX,
+                        y: centerY - ringRadius - 25,
+                        text: `+${basePts} PERFETTO!`,
+                        color: '#ffffff',
+                        size: isFever ? 30 : 25,
+                        alpha: 1,
+                        vy: -75
+                    });
+
+                    // Inverti direzione e aumenta la velocità
+                    orbDirection *= -1;
+                    orbSpeed = Math.min(6.4, orbSpeed + 0.14);
+                    spawnNextTarget();
+                    updateHUD();
+
+                } else if (diff <= targetArcGood / 2) {
+                    // COLPO OTTIMO!
+                    combo++;
+                    if (combo > maxCombo) maxCombo = combo;
+                    multiplier = getMultiplier(combo);
+                    isFever = multiplier >= 5;
+
+                    const basePts = 50 * multiplier * (isFever ? 2 : 1);
+                    score += basePts;
+
+                    sound.playHit(combo, false);
+                    shakeMagnitude = 5;
+                    bgPulseAlpha = 0.15;
+                    ringPulse = 10;
+
+                    spawnParticles(ox, oy, pal.primary, 18, 260);
+                    shockwaves.push({ x: ox, y: oy, r: 8, maxR: 95, alpha: 0.85, color: pal.primary });
+                    floatingTexts.push({
+                        x: centerX,
+                        y: centerY - ringRadius - 25,
+                        text: `+${basePts} OTTIMO!`,
+                        color: pal.primary,
+                        size: 21,
+                        alpha: 1,
+                        vy: -60
+                    });
+
+                    orbDirection *= -1;
+                    orbSpeed = Math.min(6.4, orbSpeed + 0.11);
+                    spawnNextTarget();
+                    updateHUD();
+
+                } else {
+                    // MANCATO!
+                    triggerGameOver();
+                }
+            } else if (state === 'GAMEOVER') {
+                startGame();
+            }
+        }
+
+        function updateHUD() {
+            scoreDisplay.textContent = score;
+            if (combo >= 2) {
+                comboContainer.classList.remove('opacity-0');
+                multiplierBadge.textContent = `x${multiplier}`;
+                const pal = getCurrentPalette();
+                multiplierBadge.style.color = pal.primary;
+                multiplierBadge.style.textShadow = `0 0 18px ${pal.primary}`;
+                if (isFever) {
+                    feverLabel.classList.remove('hidden');
+                } else {
+                    feverLabel.classList.add('hidden');
+                }
+            } else {
+                comboContainer.classList.add('opacity-0');
+                feverLabel.classList.add('hidden');
+            }
+        }
+
+        /**
+         * Creazione particelle esplosive
+         */
+        function spawnParticles(x, y, color, count, speedMax) {
+            for (let i = 0; i < count; i++) {
+                const ang = Math.random() * Math.PI * 2;
+                const spd = 60 + Math.random() * speedMax;
+                particles.push({
+                    x, y,
+                    vx: Math.cos(ang) * spd,
+                    vy: Math.sin(ang) * spd,
+                    life: 1,
+                    decay: 1.5 + Math.random() * 1.4,
+                    size: 2 + Math.random() * 4,
+                    color
+                });
+            }
+        }
+
+        /**
+         * Event Listeners per Controlli Reattivi (Touch, Mouse, Tastiera)
+         */
+        startBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            startGame();
+        });
+
+        restartBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            startGame();
+        });
+
+        soundToggle.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isOn = sound.toggle();
+            soundLabel.textContent = isOn ? 'SUONO: ON' : 'SUONO: OFF';
+            soundIconOn.classList.toggle('hidden', !isOn);
+            soundIconOff.classList.toggle('hidden', isOn);
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                if (state === 'MENU') {
+                    startGame();
+                } else {
+                    handleAction();
+                }
+            }
+        });
+
+        canvas.addEventListener('pointerdown', (e) => {
+            if (state === 'PLAYING' || state === 'GAMEOVER') {
+                e.preventDefault();
+                handleAction();
+            }
+        });
+
+        /**
+         * LOOP DI RENDERING A 60FPS
+         */
+        function update(dt) {
+            // Decadimento effetti
+            if (shakeMagnitude > 0) shakeMagnitude = Math.max(0, shakeMagnitude - dt * 55);
+            if (bgPulseAlpha > 0) bgPulseAlpha = Math.max(0, bgPulseAlpha - dt * 1.8);
+            if (ringPulse > 0) ringPulse = Math.max(0, ringPulse - dt * 60);
+
+            // Aggiorna posizione orbita
+            if (state === 'PLAYING') {
+                orbAngle += orbSpeed * orbDirection * dt;
+                const ox = centerX + Math.cos(orbAngle) * ringRadius;
+                const oy = centerY + Math.sin(orbAngle) * ringRadius;
+                trail.push({ x: ox, y: oy, alpha: 1 });
+                if (trail.length > 18) trail.shift();
+            } else if (state === 'MENU') {
+                orbAngle += 1.2 * dt;
+            }
+
+            // Aggiorna scia
+            for (let i = trail.length - 1; i >= 0; i--) {
+                trail[i].alpha -= dt * 3.5;
+                if (trail[i].alpha <= 0) trail.splice(i, 1);
+            }
+
+            // Aggiorna particelle
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.vx *= 0.94;
+                p.vy *= 0.94;
+                p.life -= p.decay * dt;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            // Aggiorna shockwaves
+            for (let i = shockwaves.length - 1; i >= 0; i--) {
+                const s = shockwaves[i];
+                s.r += (s.maxR - s.r) * dt * 10;
+                s.alpha -= dt * 2.6;
+                if (s.alpha <= 0) shockwaves.splice(i, 1);
+            }
+
+            // Aggiorna testi fluttuanti
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y += ft.vy * dt;
+                ft.alpha -= dt * 1.4;
+                if (ft.alpha <= 0) floatingTexts.splice(i, 1);
+            }
+        }
+
+        function draw() {
+            const pal = getCurrentPalette();
+
+            // Pulizia sfondo
+            ctx.fillStyle = '#05050a';
+            ctx.fillRect(0, 0, width, height);
+
+            // Pulse di sfondo (Fever Mode / Hit)
+            if (bgPulseAlpha > 0 || isFever) {
+                const pulseIntensity = isFever ? (bgPulseAlpha + 0.08 + Math.sin(performance.now() * 0.01) * 0.05) : bgPulseAlpha;
+                const grad = ctx.createRadialGradient(centerX, centerY, ringRadius * 0.3, centerX, centerY, Math.max(width, height) * 0.7);
+                grad.addColorStop(0, pal.primary);
+                grad.addColorStop(1, 'rgba(5,5,10,0)');
+                ctx.save();
+                ctx.globalAlpha = pulseIntensity;
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, width, height);
+                ctx.restore();
+            }
+
+            // Screen Shake offset
+            ctx.save();
+            if (shakeMagnitude > 0) {
+                const sx = (Math.random() - 0.5) * shakeMagnitude;
+                const sy = (Math.random() - 0.5) * shakeMagnitude;
+                ctx.translate(sx, sy);
+            }
+
+            const currentR = ringRadius + ringPulse;
+
+            // Anello base cyber-minimalista
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, currentR, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+            ctx.lineWidth = 10;
+            ctx.stroke();
+
+            // Disegna zona bersaglio (Good + Perfect)
+            if (state === 'PLAYING' || state === 'MENU') {
+                // Zona OTTIMO
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, currentR, targetAngle - targetArcGood / 2, targetAngle + targetArcGood / 2);
+                ctx.strokeStyle = pal.primary;
+                ctx.lineWidth = 18;
+                ctx.lineCap = 'round';
+                ctx.shadowColor = pal.primary;
+                ctx.shadowBlur = 22;
+                ctx.stroke();
+                ctx.restore();
+
+                // Zona PERFETTO (interna bianca brillante)
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, currentR, targetAngle - targetArcPerfect / 2, targetAngle + targetArcPerfect / 2);
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 20;
+                ctx.lineCap = 'round';
+                ctx.shadowColor = '#ffffff';
+                ctx.shadowBlur = 25;
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Punteggio gigante semitrasparente al centro dell'anello
+            if (state === 'PLAYING') {
+                ctx.save();
+                ctx.font = `900 ${Math.round(currentR * 0.48)}px Orbitron, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = isFever ? pal.primary : 'rgba(255, 255, 255, 0.12)';
+                ctx.globalAlpha = isFever ? 0.25 : 1;
+                ctx.fillText(combo > 0 ? `${combo}` : '', centerX, centerY);
+                ctx.restore();
+            }
+
+            // Scia luminosa dell'orbita
+            for (let i = 0; i < trail.length; i++) {
+                const t = trail[i];
+                const ratio = i / trail.length;
+                ctx.beginPath();
+                ctx.arc(t.x, t.y, 4 + ratio * 8, 0, Math.PI * 2);
+                ctx.fillStyle = pal.primary;
+                ctx.globalAlpha = t.alpha * ratio * 0.6;
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+
+            // Orbita / Cursore principale
+            const ox = centerX + Math.cos(orbAngle) * currentR;
+            const oy = centerY + Math.sin(orbAngle) * currentR;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(ox, oy, 13, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.shadowColor = pal.primary;
+            ctx.shadowBlur = 26;
+            ctx.fill();
+            ctx.restore();
+
+            // Shockwaves
+            for (const s of shockwaves) {
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                ctx.strokeStyle = s.color;
+                ctx.lineWidth = 4;
+                ctx.globalAlpha = Math.max(0, s.alpha);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Particelle
+            for (const p of particles) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, p.life);
+                ctx.fillStyle = p.color;
+                ctx.shadowColor = p.color;
+                ctx.shadowBlur = 10;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // Testi fluttuanti ("+100 PERFETTO!")
+            for (const ft of floatingTexts) {
+                ctx.save();
+                ctx.font = `900 ${ft.size}px Orbitron, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.fillStyle = ft.color;
+                ctx.shadowColor = ft.color;
+                ctx.shadowBlur = 15;
+                ctx.globalAlpha = Math.max(0, ft.alpha);
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            }
+
+            ctx.restore();
+        }
+
+        function gameLoop(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+            lastTime = timestamp;
+
+            update(dt);
+            draw();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = function () {
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
